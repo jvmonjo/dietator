@@ -1,3 +1,10 @@
+# [1.65.0](https://github.com/jvmonjo/dietator/compare/v1.64.1...v1.65.0) (2026-11-29)
+
+
+### Features
+
+* **expenses:** add split expense option per diner ([f5130df](https://github.com/jvmonjo/dietator/commit/f5130df42f0984b187302dad02e4625f8fef7238))
+
 ## [1.64.1](https://github.com/jvmonjo/dietator/compare/v1.64.0...v1.64.1) (2026-11-14)
 
 
