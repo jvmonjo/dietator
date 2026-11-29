@@ -13,7 +13,9 @@ const makeExpense = (overrides: Partial<ExpenseRecord> = {}): ExpenseRecord => (
   category: overrides.category ?? 'parking',
   ticket: overrides.ticket,
   ticketName: overrides.ticketName,
-  ticketType: overrides.ticketType
+  ticketType: overrides.ticketType,
+  ...(overrides.splitCount !== undefined ? { splitCount: overrides.splitCount } : {}),
+  ...(overrides.totalAmount !== undefined ? { totalAmount: overrides.totalAmount } : {})
 })
 
 describe('useExpenseStore persistence safeguards', () => {
@@ -98,5 +100,23 @@ describe('useExpenseStore persistence safeguards', () => {
 
     await expect(store.addExpense(expense)).rejects.toThrow('Expense could not be persisted')
     expect(store.expenses).toEqual([])
+  })
+
+  it('persists only the diner share as amount alongside split metadata', async () => {
+    const store = useExpenseStore()
+    const expense = makeExpense({
+      description: 'Dinar compartit',
+      amount: 15,
+      splitCount: 3,
+      totalAmount: 45,
+      category: 'diet'
+    })
+
+    const result = await store.addExpense(expense)
+
+    expect(result.expense.amount).toBe(15)
+    expect(result.expense.splitCount).toBe(3)
+    expect(result.expense.totalAmount).toBe(45)
+    await expect(getExpenses()).resolves.toEqual([expense])
   })
 })

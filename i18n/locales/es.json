@@ -535,6 +535,15 @@
       "description_placeholder": "Ej: Comida, peaje, combustible...",
       "date": "Fecha y hora",
       "amount": "Importe (€)",
+      "total_amount": "Importe total (€)",
+      "split_expense": "Dividir gasto",
+      "split_expense_hint": "Reparte el importe total del ticket y guarda solo la parte de un comensal.",
+      "split_count": "Número de comensales",
+      "split_decrease": "Reducir comensales",
+      "split_increase": "Aumentar comensales",
+      "split_per_diner": "Importe por comensal",
+      "split_breakdown": "{total} ÷ {count} comensales · Solo se guardará esta parte",
+      "split_waiting_amount": "Escanea el ticket o introduce el importe total para calcular la parte de cada comensal.",
       "category": "Categoría",
       "category_placeholder": "Selecciona una categoría",
       "category_hint": "Solo los gastos de Dieta descuentan del balance; el resto se registran aparte.",
@@ -559,7 +568,9 @@
         "date_required": "La fecha es obligatoria",
         "amount_required": "El importe es obligatorio",
         "amount_positive": "El importe debe ser superior a 0",
-        "category_required": "La categoría es obligatoria"
+        "category_required": "La categoría es obligatoria",
+        "split_count_min": "Indica al menos {min} comensales para dividir el gasto",
+        "split_share_positive": "El importe por comensal debe ser al menos 0,01 €"
       },
       "alerts": {
         "saved": "Gasto guardado correctamente",
@@ -628,7 +639,8 @@
       "share_success": "Gastos compartidos correctamente",
       "share_error": "No se han podido compartir los gastos",
       "location": "Ubicación",
-      "location_filter_placeholder": "Filtrar por ciudad, provincia o zona..."
+      "location_filter_placeholder": "Filtrar por ciudad, provincia o zona...",
+      "split_summary": "1/{count} de {total}"
     }
   },
   "help": {

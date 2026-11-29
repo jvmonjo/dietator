@@ -13,6 +13,15 @@ import { recognizeImages, parseReceiptText } from '~/utils/ocr'
 import { analyzeReceiptWithOpenAi } from '~/utils/openAiReceipt'
 import { renderPdfToImages } from '~/utils/pdf'
 import { EXPENSE_CATEGORIES, resolveExpenseCategory, type ExpenseCategory } from '~/utils/expenseCategories'
+import {
+  DEFAULT_SPLIT_COUNT,
+  MIN_SPLIT_COUNT,
+  SPLIT_COUNT_PRESETS,
+  calculateSplitAmount,
+  getExpenseSplitInfo,
+  isValidSplitCount,
+  resolveExpenseSplit
+} from '~/utils/expenseSplit'
 
 const props = withDefaults(defineProps<{
   initialData?: ExpenseRecord | null
@@ -27,8 +36,11 @@ const emit = defineEmits<{
 const toast = useToast()
 const expenseStore = useExpenseStore()
 const settingsStore = useSettingsStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { detectCurrentLocation, getLocationSuggestions, selectLocationSuggestion } = useExpenseLocation()
+
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }).format(value || 0)
 
 const isEditing = computed(() => Boolean(props.initialData))
 const isLoading = ref(false)
@@ -39,6 +51,8 @@ const state = reactive({
   description: '',
   dateTime: '',
   amount: undefined as number | undefined,
+  isSplit: false,
+  splitCount: DEFAULT_SPLIT_COUNT as number | undefined,
   ticket: undefined as string | undefined,
   ticketId: undefined as string | undefined,
   ticketName: undefined as string | undefined,
@@ -161,6 +175,43 @@ watch(amountInput, (raw) => {
   const parsed = Number.parseFloat(cleaned.replace(',', '.'))
   state.amount = Number.isFinite(parsed) ? parsed : undefined
 })
+
+const splitCountInput = ref(String(DEFAULT_SPLIT_COUNT))
+watch(splitCountInput, (raw) => {
+  const cleaned = raw.replace(/[^0-9]/g, '')
+  if (cleaned !== raw) {
+    splitCountInput.value = cleaned
+    return
+  }
+  if (cleaned === '') {
+    state.splitCount = undefined
+    return
+  }
+  const parsed = Number.parseInt(cleaned, 10)
+  state.splitCount = Number.isSafeInteger(parsed) ? parsed : undefined
+})
+
+const setSplitCount = (count: number) => {
+  const next = Math.max(MIN_SPLIT_COUNT, Math.trunc(count))
+  state.splitCount = next
+  splitCountInput.value = String(next)
+}
+
+const stepSplitCount = (delta: number) => {
+  const current = isValidSplitCount(state.splitCount)
+    ? state.splitCount
+    : (delta > 0 ? MIN_SPLIT_COUNT - 1 : MIN_SPLIT_COUNT)
+  setSplitCount(current + delta)
+}
+
+watch(() => state.isSplit, (enabled) => {
+  if (enabled && !isValidSplitCount(state.splitCount)) {
+    setSplitCount(DEFAULT_SPLIT_COUNT)
+  }
+})
+
+const splitShare = computed(() =>
+  state.isSplit ? calculateSplitAmount(state.amount, state.splitCount) : undefined)
 
 // Two hidden inputs: a plain file picker and a camera capture (mobile).
 const uploadInput = ref<HTMLInputElement | null>(null)
@@ -309,7 +360,7 @@ async function extractFromTicket() {
     }
     if (parsed.amount != null && state.amount == null) {
       amountInput.value = String(parsed.amount)
-      filled.push(t('components.expense_form.amount'))
+      filled.push(t(state.isSplit ? 'components.expense_form.total_amount' : 'components.expense_form.amount'))
     }
     // Only override the date for a brand-new expense (it defaults to "now").
     // If the receipt does not print a time, preserve the form's current time.
@@ -355,17 +406,37 @@ const schema = computed(() => z.object({
   category: z.custom<ExpenseCategory>(
     value => EXPENSE_CATEGORIES.includes(value as ExpenseCategory),
     { message: t('components.expense_form.validation.category_required') }
-  )
-}))
+  ),
+  isSplit: z.boolean().optional(),
+  splitCount: z.number().optional()
+}).refine(
+  data => !data.isSplit || isValidSplitCount(data.splitCount),
+  {
+    message: t('components.expense_form.validation.split_count_min', { min: MIN_SPLIT_COUNT }),
+    path: ['splitCount']
+  }
+).refine(
+  data => !data.isSplit || !isValidSplitCount(data.splitCount) || calculateSplitAmount(data.amount, data.splitCount) !== undefined,
+  {
+    message: t('components.expense_form.validation.split_share_positive'),
+    path: ['amount']
+  }
+))
 
 const formatLocalNow = () => utcToLocalInput(new Date().toISOString())
 
 const resetState = () => {
   if (props.initialData) {
+    const splitInfo = getExpenseSplitInfo(props.initialData)
+    const editableAmount = splitInfo ? splitInfo.totalAmount : props.initialData.amount
+
     state.description = props.initialData.description
     state.dateTime = utcToLocalInput(props.initialData.timestamp)
-    state.amount = props.initialData.amount
-    amountInput.value = props.initialData.amount != null ? String(props.initialData.amount) : ''
+    state.isSplit = Boolean(splitInfo)
+    state.splitCount = splitInfo ? splitInfo.splitCount : DEFAULT_SPLIT_COUNT
+    splitCountInput.value = String(state.splitCount)
+    state.amount = editableAmount
+    amountInput.value = editableAmount != null ? String(editableAmount) : ''
     state.ticket = props.initialData.ticket
     state.ticketId = props.initialData.ticketId
     state.ticketName = props.initialData.ticketName
@@ -376,6 +447,9 @@ const resetState = () => {
   } else {
     state.description = ''
     state.dateTime = formatLocalNow()
+    state.isSplit = false
+    state.splitCount = DEFAULT_SPLIT_COUNT
+    splitCountInput.value = String(DEFAULT_SPLIT_COUNT)
     state.amount = undefined
     amountInput.value = ''
     state.ticket = undefined
@@ -393,6 +467,9 @@ watch(() => props.initialData, resetState, { immediate: true })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function onSubmit(event: FormSubmitEvent<any>) {
   if (isLoading.value) return
+  const splitResolution = resolveExpenseSplit(event.data.amount, state.isSplit, state.splitCount)
+  if (!splitResolution) return
+
   isLoading.value = true
 
   try {
@@ -400,7 +477,13 @@ async function onSubmit(event: FormSubmitEvent<any>) {
       id: props.initialData?.id || uuidv4(),
       description: event.data.description.trim(),
       timestamp: localInputToUtc(event.data.dateTime),
-      amount: event.data.amount,
+      amount: splitResolution.amount,
+      ...(splitResolution.splitCount != null && splitResolution.totalAmount != null
+        ? {
+            splitCount: splitResolution.splitCount,
+            totalAmount: splitResolution.totalAmount
+          }
+        : {}),
       category: event.data.category,
       ...(state.location ? { location: state.location } : {}),
       ...(state.ticket || state.ticketId
@@ -441,9 +524,14 @@ async function onSubmit(event: FormSubmitEvent<any>) {
   }
 }
 
-const submitLabel = computed(() => isEditing.value
-  ? t('components.expense_form.update')
-  : t('components.expense_form.save'))
+const submitLabel = computed(() => {
+  const base = isEditing.value
+    ? t('components.expense_form.update')
+    : t('components.expense_form.save')
+  return state.isSplit && splitShare.value != null
+    ? `${base} · ${formatCurrency(splitShare.value)}`
+    : base
+})
 </script>
 
 <template>
@@ -545,11 +633,79 @@ const submitLabel = computed(() => isEditing.value
         <UInput v-model="state.dateTime" type="datetime-local" icon="i-heroicons-clock" class="w-full" />
       </UFormField>
 
-      <UFormField :label="$t('components.expense_form.amount')" name="amount" required>
+      <UFormField :label="$t(state.isSplit ? 'components.expense_form.total_amount' : 'components.expense_form.amount')" name="amount" required>
         <UInput
           v-model="amountInput" type="text" inputmode="decimal"
           icon="i-heroicons-banknotes" placeholder="0.00" class="w-full" />
       </UFormField>
+    </div>
+
+    <div
+      class="rounded-xl border p-4 transition-colors"
+      :class="state.isSplit
+        ? 'border-primary-300 bg-primary-50/50 dark:border-primary-800 dark:bg-primary-950/20'
+        : 'border-gray-200 dark:border-gray-800'">
+      <USwitch
+        v-model="state.isSplit"
+        :label="$t('components.expense_form.split_expense')"
+        :description="$t('components.expense_form.split_expense_hint')" />
+
+      <div
+        v-if="state.isSplit"
+        class="mt-4 space-y-4 border-t border-gray-200 pt-4 dark:border-gray-800">
+        <UFormField :label="$t('components.expense_form.split_count')" name="splitCount" required>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <UButton
+                v-for="preset in SPLIT_COUNT_PRESETS" :key="preset" type="button" size="sm"
+                :color="state.splitCount === preset ? 'primary' : 'neutral'"
+                :variant="state.splitCount === preset ? 'solid' : 'outline'"
+                @click="setSplitCount(preset)">
+                {{ preset }}
+              </UButton>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <UButton
+                type="button" icon="i-heroicons-minus" size="sm" color="neutral" variant="outline"
+                :disabled="(state.splitCount ?? MIN_SPLIT_COUNT) <= MIN_SPLIT_COUNT"
+                :aria-label="$t('components.expense_form.split_decrease')"
+                @click="stepSplitCount(-1)" />
+              <UInput
+                v-model="splitCountInput" type="text" inputmode="numeric" class="w-20"
+                :ui="{ base: 'text-center' }"
+                :aria-label="$t('components.expense_form.split_count')" />
+              <UButton
+                type="button" icon="i-heroicons-plus" size="sm" color="neutral" variant="outline"
+                :aria-label="$t('components.expense_form.split_increase')"
+                @click="stepSplitCount(1)" />
+            </div>
+          </div>
+        </UFormField>
+
+        <div
+          v-if="splitShare != null && state.amount != null && isValidSplitCount(state.splitCount)"
+          class="flex items-center justify-between gap-3 rounded-lg border border-primary-200 bg-white/90 px-3 py-2.5 dark:border-primary-900 dark:bg-gray-900/70">
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-gray-900 dark:text-white">
+              {{ $t('components.expense_form.split_per_diner') }}
+            </p>
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              {{ $t('components.expense_form.split_breakdown', {
+                total: formatCurrency(state.amount),
+                count: state.splitCount
+              }) }}
+            </p>
+          </div>
+          <span class="text-lg font-bold text-primary-600 dark:text-primary-400 whitespace-nowrap">
+            {{ formatCurrency(splitShare) }}
+          </span>
+        </div>
+
+        <p v-else-if="state.amount == null" class="text-xs text-gray-500 dark:text-gray-400">
+          {{ $t('components.expense_form.split_waiting_amount') }}
+        </p>
+      </div>
     </div>
 
     <UFormField :label="$t('components.expense_form.category')" name="category" required>

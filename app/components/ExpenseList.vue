@@ -5,6 +5,7 @@ import { resolveExpenseCategory, CATEGORY_COLORS } from '~/utils/expenseCategori
 import { compressExpenseRecord, decompressExpenseRecord } from '~/utils/qr'
 import { ensureUtc } from '~/utils/datetime'
 import { shareExpenses } from '~/utils/expenseShare'
+import { getExpenseSplitInfo } from '~/utils/expenseSplit'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -216,6 +217,15 @@ const formatCurrency = (value: number) => {
   return new Intl.NumberFormat(locale.value, { style: 'currency', currency: 'EUR' }).format(value || 0)
 }
 
+const splitSummary = (expense: ExpenseRecord) => {
+  const split = getExpenseSplitInfo(expense)
+  if (!split) return null
+  return t('components.expense_list.split_summary', {
+    count: split.splitCount,
+    total: formatCurrency(split.totalAmount)
+  })
+}
+
 const isViewerOpen = ref(false)
 const viewerTicket = ref<ExpenseRecord | null>(null)
 const viewTicket = (expense: ExpenseRecord) => {
@@ -250,11 +260,17 @@ const handleQrImport = (result: string) => {
     if (!decompressed.description || !decompressed.timestamp || typeof decompressed.amount !== 'number') {
       throw new Error('invalid')
     }
+    const splitInfo = getExpenseSplitInfo({
+      amount: decompressed.amount,
+      splitCount: decompressed.splitCount,
+      totalAmount: decompressed.totalAmount
+    })
     void expenseStore.addExpense({
       id: uuidv4(),
       description: decompressed.description,
       timestamp: ensureUtc(decompressed.timestamp),
       amount: decompressed.amount,
+      ...(splitInfo ? { splitCount: splitInfo.splitCount, totalAmount: splitInfo.totalAmount } : {}),
       ...(decompressed.category ? { category: decompressed.category } : {}),
       ...(decompressed.location ? { location: decompressed.location } : {})
     }).then(() => {
@@ -423,7 +439,14 @@ defineExpose({
             </span>
           </template>
           <template #amount-cell="{ row }">
-            <span class="font-medium text-gray-900 dark:text-white">{{ formatCurrency((row.original as ExpenseRecord).amount) }}</span>
+            <div class="flex flex-col">
+              <span class="font-medium text-gray-900 dark:text-white">{{ formatCurrency((row.original as ExpenseRecord).amount) }}</span>
+              <span
+                v-if="splitSummary(row.original as ExpenseRecord)"
+                class="text-xs text-gray-500 dark:text-gray-400">
+                {{ splitSummary(row.original as ExpenseRecord) }}
+              </span>
+            </div>
           </template>
           <template #actions-cell="{ row }">
             <div class="flex gap-2 items-center" @click.stop>

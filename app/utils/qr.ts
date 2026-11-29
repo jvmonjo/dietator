@@ -2,6 +2,7 @@ import { isProxy, toRaw } from 'vue'
 import type { ServiceRecord, Displacement } from '~/stores/services'
 import type { ExpenseRecord, ExpenseLocation } from '~/stores/expenses'
 import type { ExpenseCategory } from '~/utils/expenseCategories'
+import { getExpenseSplitInfo } from '~/utils/expenseSplit'
 
 // Minified interfaces for QR payload
 interface MinifiedDisplacement {
@@ -95,6 +96,8 @@ interface MinifiedExpense {
     t: string // timestamp (UTC ISO)
     c?: ExpenseCategory // category
     l?: MinifiedExpenseLocation // location
+    s?: number // splitCount
+    o?: number // totalAmount
 }
 
 const compressExpenseLocation = (location?: ExpenseLocation): MinifiedExpenseLocation | undefined => {
@@ -132,12 +135,14 @@ const decompressExpenseLocation = (location?: MinifiedExpenseLocation | ExpenseL
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const compressExpenseRecord = (record: any): MinifiedExpense => {
     const src = isProxy(record) ? toRaw(record) : record
+    const splitInfo = getExpenseSplitInfo(src)
     return {
         d: src.description,
         a: src.amount,
         t: src.timestamp,
         c: src.category || undefined,
-        l: compressExpenseLocation(src.location)
+        l: compressExpenseLocation(src.location),
+        ...(splitInfo ? { s: splitInfo.splitCount, o: splitInfo.totalAmount } : {})
     }
 }
 
@@ -149,21 +154,33 @@ export const compressExpenseRecord = (record: any): MinifiedExpense => {
 export const decompressExpenseRecord = (data: any): Partial<ExpenseRecord> => {
     // Legacy/full format carries the long property names.
     if (data.description !== undefined && data.timestamp !== undefined) {
+        const splitInfo = getExpenseSplitInfo({
+            amount: data.amount,
+            splitCount: data.splitCount,
+            totalAmount: data.totalAmount
+        })
         return {
             description: data.description,
             amount: data.amount,
             timestamp: data.timestamp,
             category: data.category,
-            location: decompressExpenseLocation(data.location)
+            location: decompressExpenseLocation(data.location),
+            ...(splitInfo ? { splitCount: splitInfo.splitCount, totalAmount: splitInfo.totalAmount } : {})
         }
     }
 
     const minified = data as MinifiedExpense
+    const splitInfo = getExpenseSplitInfo({
+        amount: minified.a,
+        splitCount: minified.s,
+        totalAmount: minified.o
+    })
     return {
         description: minified.d,
         amount: minified.a,
         timestamp: minified.t,
         category: minified.c,
-        location: decompressExpenseLocation(minified.l)
+        location: decompressExpenseLocation(minified.l),
+        ...(splitInfo ? { splitCount: splitInfo.splitCount, totalAmount: splitInfo.totalAmount } : {})
     }
 }

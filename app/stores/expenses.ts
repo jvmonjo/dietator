@@ -20,6 +20,11 @@ export interface ExpenseRecord {
     description: string
     timestamp: string // ISO string, always stored in UTC
     amount: number
+    // Optional split metadata when a shared receipt was divided among diners.
+    // `amount` always stores only this diner's share; `totalAmount` keeps the
+    // original receipt total so editing and list display avoid rounding drift.
+    splitCount?: number
+    totalAmount?: number
     // Optional receipt/ticket loaded in memory as a data URL (image or PDF).
     ticket?: string
     // IndexedDB key for the persisted attachment. The data URL itself is not

@@ -23,9 +23,11 @@ describe('expense QR helpers', () => {
       ticketType: 'image/jpeg'
     })
 
-    // Minified payload should not carry id or ticket data.
+    // Minified payload should not carry id, ticket data or split metadata for unsplit expenses.
     expect(JSON.stringify(compressed)).not.toContain('data:image')
     expect((compressed as Record<string, unknown>).id).toBeUndefined()
+    expect(compressed.s).toBeUndefined()
+    expect(compressed.o).toBeUndefined()
 
     const restored = decompressExpenseRecord(compressed)
     expect(restored).toMatchObject({
@@ -58,5 +60,45 @@ describe('expense QR helpers', () => {
     expect(restored.amount).toBe(12)
     expect(restored.category).toBe('diet')
     expect(restored.location).toEqual({ label: 'Lunch Bar', city: 'Valencia' })
+    expect(restored.splitCount).toBeUndefined()
+    expect(restored.totalAmount).toBeUndefined()
+  })
+
+  it('round-trips split metadata through minified and legacy QR payloads', () => {
+    const compressed = compressExpenseRecord({
+      id: 'split-1',
+      description: 'Dinar equip',
+      amount: 15,
+      splitCount: 3,
+      totalAmount: 45,
+      timestamp: '2026-06-16T12:00:00.000Z',
+      category: 'diet'
+    })
+
+    expect(compressed.a).toBe(15)
+    expect(compressed.s).toBe(3)
+    expect(compressed.o).toBe(45)
+
+    expect(decompressExpenseRecord(compressed)).toMatchObject({
+      description: 'Dinar equip',
+      amount: 15,
+      splitCount: 3,
+      totalAmount: 45,
+      timestamp: '2026-06-16T12:00:00.000Z',
+      category: 'diet'
+    })
+
+    expect(decompressExpenseRecord({
+      description: 'Dinar equip',
+      amount: 15,
+      splitCount: 3,
+      totalAmount: 45,
+      timestamp: '2026-06-16T12:00:00.000Z',
+      category: 'diet'
+    })).toMatchObject({
+      amount: 15,
+      splitCount: 3,
+      totalAmount: 45
+    })
   })
 })

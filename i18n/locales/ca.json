@@ -533,6 +533,15 @@
       "description_placeholder": "Ex: Dinar, peatge, combustible...",
       "date": "Data i hora",
       "amount": "Import (€)",
+      "total_amount": "Import total (€)",
+      "split_expense": "Dividir despesa",
+      "split_expense_hint": "Reparteix l'import total del tiquet i desa només la part d'un comensal.",
+      "split_count": "Nombre de comensals",
+      "split_decrease": "Reduir comensals",
+      "split_increase": "Augmentar comensals",
+      "split_per_diner": "Import per comensal",
+      "split_breakdown": "{total} ÷ {count} comensals · Només es desarà aquesta part",
+      "split_waiting_amount": "Escaneja el tiquet o introdueix l'import total per calcular la part de cada comensal.",
       "category": "Categoria",
       "category_placeholder": "Selecciona una categoria",
       "category_hint": "Només les despeses de Dieta descompten del balanç; la resta es registren a part.",
@@ -557,7 +566,9 @@
         "date_required": "La data és obligatòria",
         "amount_required": "L'import és obligatori",
         "amount_positive": "L'import ha de ser superior a 0",
-        "category_required": "La categoria és obligatòria"
+        "category_required": "La categoria és obligatòria",
+        "split_count_min": "Indica almenys {min} comensals per dividir la despesa",
+        "split_share_positive": "L'import per comensal ha de ser almenys 0,01 €"
       },
       "alerts": {
         "saved": "Despesa desada correctament",
@@ -626,7 +637,8 @@
       "share_success": "Despeses compartides correctament",
       "share_error": "No s'han pogut compartir les despeses",
       "location": "Ubicació",
-      "location_filter_placeholder": "Filtrar per ciutat, província o zona..."
+      "location_filter_placeholder": "Filtrar per ciutat, província o zona...",
+      "split_summary": "1/{count} de {total}"
     }
   },
   "help": {
