@@ -1,3 +1,10 @@
+# [1.66.0](https://github.com/jvmonjo/dietator/compare/v1.65.0...v1.66.0) (2026-12-10)
+
+
+### Features
+
+* **expenses:** show category badge for diet expenses ([b4f9585](https://github.com/jvmonjo/dietator/commit/b4f9585b721e409d326bf767776b5a446c5d5358))
+
 # [1.65.0](https://github.com/jvmonjo/dietator/compare/v1.64.1...v1.65.0) (2026-11-29)
 
 
