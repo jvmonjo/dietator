@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { v4 as uuidv4 } from 'uuid'
 import type { ExpenseRecord } from '~/stores/expenses'
-import { resolveExpenseCategory, CATEGORY_COLORS } from '~/utils/expenseCategories'
+import { getExpenseCategoryBadge } from '~/utils/expenseCategories'
 import { compressExpenseRecord, decompressExpenseRecord } from '~/utils/qr'
 import { ensureUtc } from '~/utils/datetime'
 import { shareExpenses } from '~/utils/expenseShare'
@@ -28,11 +28,10 @@ const toast = useToast()
 const displayTitle = computed(() => props.title || t('components.expense_list.title'))
 const displayDescription = computed(() => props.description || t('components.expense_list.description'))
 
-// Category badge shown for non-diet expenses (diet is the implied default).
+// Category badge shown for every expense, including diet and legacy records.
 const categoryBadge = (expense: ExpenseRecord) => {
-  const category = resolveExpenseCategory(expense)
-  if (category === 'diet') return null
-  return { label: t(`expenses.categories.${category}`), color: CATEGORY_COLORS[category] }
+  const badge = getExpenseCategoryBadge(expense)
+  return { label: t(badge.labelKey), color: badge.color }
 }
 
 const page = ref(1)
@@ -422,9 +421,9 @@ defineExpose({
             <div class="flex items-center gap-2">
               <span class="text-sm text-gray-700 dark:text-gray-300">{{ (row.original as ExpenseRecord).description }}</span>
               <UBadge
-                v-if="categoryBadge(row.original as ExpenseRecord)" :color="categoryBadge(row.original as ExpenseRecord)!.color"
+                :color="categoryBadge(row.original as ExpenseRecord).color"
                 variant="soft" size="xs">
-                {{ categoryBadge(row.original as ExpenseRecord)!.label }}
+                {{ categoryBadge(row.original as ExpenseRecord).label }}
               </UBadge>
               <UIcon
                 v-if="hasTicket(row.original as ExpenseRecord)" name="i-heroicons-paper-clip"
